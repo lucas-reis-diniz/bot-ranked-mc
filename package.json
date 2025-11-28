@@ -1,0 +1,24 @@
+{
+  "name": "bot-ranked-bedwars",
+  "version": "1.0.0",
+  "description": "Bot de Discord para sistema de Ranked BedWars com fila automática e matchmaking",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "keywords": [
+    "discord",
+    "bot",
+    "bedwars",
+    "ranked",
+    "matchmaking"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "discord.js": "^14.14.1",
+    "sqlite3": "^5.1.7"
+  }
+}
+
