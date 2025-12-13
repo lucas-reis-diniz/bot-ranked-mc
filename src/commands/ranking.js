@@ -2,6 +2,13 @@ const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 const { getRanking } = require('../database');
 const config = require('../config.json');
 
+// Função para verificar se tem cargo autorizado
+function hasAuthorizedRole(member) {
+    return member.roles.cache.some(
+        role => role.name === 'Inthegrante' || role.name === 'Ahdmin'
+    );
+}
+
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('ranking')
@@ -16,6 +23,17 @@ module.exports = {
         ),
 
     async execute(interaction) {
+        // Verifica se tem cargo autorizado
+        if (!hasAuthorizedRole(interaction.member)) {
+            const embed = new EmbedBuilder()
+                .setColor(config.colors.error)
+                .setTitle('❌ Sem Permissão')
+                .setDescription('Você precisa ter o cargo **Inthegrante** ou **Ahdmin** para usar este comando!')
+                .setTimestamp();
+            
+            return interaction.reply({ embeds: [embed], ephemeral: true });
+        }
+
         const quantidade = interaction.options.getInteger('quantidade') || 10;
         
         const players = await getRanking(quantidade);
@@ -79,4 +97,3 @@ module.exports = {
         await interaction.reply({ embeds: [embed] });
     }
 };
-

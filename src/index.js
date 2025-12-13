@@ -137,3 +137,4 @@ process.on('uncaughtException', error => {
 // Inicia o bot
 main();
 
+

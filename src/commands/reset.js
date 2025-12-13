@@ -1,20 +1,24 @@
-const { SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { resetAllPoints } = require('../database');
 const config = require('../config.json');
+
+// Função para verificar se tem cargo Ahdmin
+function hasAdminRole(member) {
+    return member.roles.cache.some(role => role.name === 'Ahdmin');
+}
 
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('reset')
-        .setDescription('🧹 Reseta todos os pontos e estatísticas do servidor')
-        .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+        .setDescription('🧹 Reseta todos os pontos e estatísticas do servidor'),
 
     async execute(interaction) {
-        // Verifica permissão de administrador
-        if (!interaction.member.permissions.has(PermissionFlagsBits.Administrator)) {
+        // Verifica se tem cargo Ahdmin
+        if (!hasAdminRole(interaction.member)) {
             const embed = new EmbedBuilder()
                 .setColor(config.colors.error)
                 .setTitle('❌ Sem Permissão')
-                .setDescription('Apenas administradores podem resetar o ranking!')
+                .setDescription('Apenas membros com o cargo **Ahdmin** podem resetar o ranking!')
                 .setTimestamp();
             
             return interaction.reply({ embeds: [embed], ephemeral: true });
@@ -115,4 +119,3 @@ module.exports = {
         }
     }
 };
-

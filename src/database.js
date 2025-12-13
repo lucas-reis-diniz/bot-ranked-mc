@@ -92,10 +92,11 @@ function addVitoria(discordId, quebrouCama = false) {
 }
 
 // Atualiza estatísticas de derrota
-function addDerrota(discordId) {
+function addDerrota(discordId, quebrouCama = false) {
     return new Promise((resolve, reject) => {
+        const camaQuery = quebrouCama ? ', camas_quebradas = camas_quebradas + 1' : '';
         db.run(
-            'UPDATE players SET derrotas = derrotas + 1 WHERE id = ?',
+            `UPDATE players SET derrotas = derrotas + 1${camaQuery} WHERE id = ?`,
             [discordId],
             function(err) {
                 if (err) reject(err);

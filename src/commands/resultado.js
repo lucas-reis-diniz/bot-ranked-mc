@@ -1,14 +1,20 @@
-const { SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits } = require('discord.js');
+const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 const { updatePoints, addVitoria, addDerrota, getPlayer, registerPlayer } = require('../database');
 const config = require('../config.json');
 
-// Armazena os times ativos das partidas
-const activeMatches = new Map();
+// Importa as partidas ativas do comando start
+const startCommand = require('./start');
+const activeMatches = startCommand.activeMatches;
+
+// Função para verificar se tem cargo Ahdmin
+function hasAdminRole(member) {
+    return member.roles.cache.some(role => role.name === 'Ahdmin');
+}
 
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('resultado')
-        .setDescription('🏆 Registra o resultado de uma partida')
+        .setDescription('🏆 Registra o resultado da partida (use no canal da partida)')
         .addIntegerOption(option =>
             option
                 .setName('time_vencedor')
@@ -21,131 +27,137 @@ module.exports = {
         )
         .addUserOption(option =>
             option
-                .setName('quebrou_cama')
-                .setDescription('Jogador que quebrou a cama')
-                .setRequired(true)
+                .setName('quebrou_cama_1')
+                .setDescription('Primeiro jogador que quebrou uma cama')
+                .setRequired(false)
         )
         .addUserOption(option =>
             option
-                .setName('time1_p1')
-                .setDescription('Time 1 - Jogador 1')
-                .setRequired(true)
+                .setName('quebrou_cama_2')
+                .setDescription('Segundo jogador que quebrou uma cama (se houver)')
+                .setRequired(false)
         )
         .addUserOption(option =>
             option
-                .setName('time1_p2')
-                .setDescription('Time 1 - Jogador 2')
-                .setRequired(true)
+                .setName('quebrou_cama_3')
+                .setDescription('Terceiro jogador que quebrou uma cama (se houver)')
+                .setRequired(false)
         )
         .addUserOption(option =>
             option
-                .setName('time1_p3')
-                .setDescription('Time 1 - Jogador 3')
-                .setRequired(true)
-        )
-        .addUserOption(option =>
-            option
-                .setName('time1_p4')
-                .setDescription('Time 1 - Jogador 4')
-                .setRequired(true)
-        )
-        .addUserOption(option =>
-            option
-                .setName('time2_p1')
-                .setDescription('Time 2 - Jogador 1')
-                .setRequired(true)
-        )
-        .addUserOption(option =>
-            option
-                .setName('time2_p2')
-                .setDescription('Time 2 - Jogador 2')
-                .setRequired(true)
-        )
-        .addUserOption(option =>
-            option
-                .setName('time2_p3')
-                .setDescription('Time 2 - Jogador 3')
-                .setRequired(true)
-        )
-        .addUserOption(option =>
-            option
-                .setName('time2_p4')
-                .setDescription('Time 2 - Jogador 4')
-                .setRequired(true)
-        )
-        .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
-
-    activeMatches,
+                .setName('quebrou_cama_4')
+                .setDescription('Quarto jogador que quebrou uma cama (se houver)')
+                .setRequired(false)
+        ),
 
     async execute(interaction) {
-        // Verifica permissão de administrador
-        if (!interaction.member.permissions.has(PermissionFlagsBits.Administrator)) {
+        // Verifica se tem cargo Ahdmin
+        if (!hasAdminRole(interaction.member)) {
             const embed = new EmbedBuilder()
                 .setColor(config.colors.error)
                 .setTitle('❌ Sem Permissão')
-                .setDescription('Apenas administradores podem registrar resultados de partidas!')
+                .setDescription('Apenas membros com o cargo **Ahdmin** podem registrar resultados!')
+                .setTimestamp();
+            
+            return interaction.reply({ embeds: [embed], ephemeral: true });
+        }
+
+        // Pega o nome do canal para identificar a partida
+        const channelName = interaction.channel.name;
+        
+        // Verifica se o canal é um canal de partida (formato: XXXX-chat)
+        const matchIdMatch = channelName.match(/^(\d{4})-chat$/);
+        
+        if (!matchIdMatch) {
+            const embed = new EmbedBuilder()
+                .setColor(config.colors.error)
+                .setTitle('❌ Canal Inválido')
+                .setDescription('Este comando deve ser usado no **canal de chat da partida**!\n\nExemplo: `1234-chat`')
+                .setTimestamp();
+            
+            return interaction.reply({ embeds: [embed], ephemeral: true });
+        }
+
+        const matchIdShort = matchIdMatch[1];
+
+        // Busca a partida ativa pelo ID do canal
+        let matchData = null;
+        let matchId = null;
+
+        for (const [id, match] of activeMatches.entries()) {
+            if (match.channels.chat === interaction.channel.id) {
+                matchData = match;
+                matchId = id;
+                break;
+            }
+        }
+
+        if (!matchData) {
+            const embed = new EmbedBuilder()
+                .setColor(config.colors.error)
+                .setTitle('❌ Partida Não Encontrada')
+                .setDescription('Não foi possível encontrar os dados desta partida.\n\nA partida pode já ter sido finalizada ou o bot foi reiniciado.')
                 .setTimestamp();
             
             return interaction.reply({ embeds: [embed], ephemeral: true });
         }
 
         const timeVencedor = interaction.options.getInteger('time_vencedor');
-        const playerQuebrouCama = interaction.options.getUser('quebrou_cama');
 
-        // Coleta os jogadores dos times
-        const time1 = [
-            interaction.options.getUser('time1_p1'),
-            interaction.options.getUser('time1_p2'),
-            interaction.options.getUser('time1_p3'),
-            interaction.options.getUser('time1_p4')
-        ];
+        // Coleta todos os jogadores que quebraram camas
+        const quebrouCamaPlayers = [];
+        for (let i = 1; i <= 4; i++) {
+            const player = interaction.options.getUser(`quebrou_cama_${i}`);
+            if (player) {
+                quebrouCamaPlayers.push(player.id);
+            }
+        }
 
-        const time2 = [
-            interaction.options.getUser('time2_p1'),
-            interaction.options.getUser('time2_p2'),
-            interaction.options.getUser('time2_p3'),
-            interaction.options.getUser('time2_p4')
-        ];
+        // Identifica os times
+        const time1 = matchData.time1; // Array de { id, username }
+        const time2 = matchData.time2;
 
         const vencedores = timeVencedor === 1 ? time1 : time2;
         const perdedores = timeVencedor === 1 ? time2 : time1;
 
-        // Verifica se o jogador que quebrou a cama está no time vencedor
-        const quebrouCamaNoTimeVencedor = vencedores.some(p => p.id === playerQuebrouCama.id);
-        
-        if (!quebrouCamaNoTimeVencedor) {
-            const embed = new EmbedBuilder()
-                .setColor(config.colors.error)
-                .setTitle('❌ Erro')
-                .setDescription('O jogador que quebrou a cama deve estar no time vencedor!')
-                .setTimestamp();
-            
-            return interaction.reply({ embeds: [embed], ephemeral: true });
+        // Verifica se os jogadores que quebraram cama estão na partida
+        const todosJogadores = [...time1, ...time2].map(p => p.id);
+        for (const playerId of quebrouCamaPlayers) {
+            if (!todosJogadores.includes(playerId)) {
+                const embed = new EmbedBuilder()
+                    .setColor(config.colors.error)
+                    .setTitle('❌ Jogador Inválido')
+                    .setDescription(`<@${playerId}> não está participando desta partida!`)
+                    .setTimestamp();
+                
+                return interaction.reply({ embeds: [embed], ephemeral: true });
+            }
         }
 
         await interaction.deferReply();
 
-        const pontosGanhos = [];
-        const pontosPerdidos = [];
+        const pontosVencedores = [];
+        const pontosPerdedores = [];
 
         // Processa o time vencedor
         for (const player of vencedores) {
             await registerPlayer(player.id, player.username);
             
-            let pontosGanhosPlayer = config.points.vitoria;
-            const quebrouCama = player.id === playerQuebrouCama.id;
+            let pontosGanhos = config.points.vitoria;
+            const quebrouCama = quebrouCamaPlayers.includes(player.id);
             
             if (quebrouCama) {
-                pontosGanhosPlayer += config.points.quebrouCama;
+                pontosGanhos += config.points.quebrouCama;
             }
             
-            await updatePoints(player.id, pontosGanhosPlayer);
+            await updatePoints(player.id, pontosGanhos);
             await addVitoria(player.id, quebrouCama);
             
             const playerData = await getPlayer(player.id);
-            pontosGanhos.push({
-                user: player,
-                pontos: pontosGanhosPlayer,
+            pontosVencedores.push({
+                id: player.id,
+                username: player.username,
+                pontos: pontosGanhos,
                 quebrouCama,
                 total: playerData.points
             });
@@ -155,13 +167,23 @@ module.exports = {
         for (const player of perdedores) {
             await registerPlayer(player.id, player.username);
             
-            await updatePoints(player.id, config.points.derrota);
-            await addDerrota(player.id);
+            const quebrouCama = quebrouCamaPlayers.includes(player.id);
+            let pontosAlterados = config.points.derrota;
+            
+            // Se quebrou cama, ganha bônus mesmo perdendo
+            if (quebrouCama) {
+                pontosAlterados += config.points.quebrouCama;
+            }
+            
+            await updatePoints(player.id, pontosAlterados);
+            await addDerrota(player.id, quebrouCama);
             
             const playerData = await getPlayer(player.id);
-            pontosPerdidos.push({
-                user: player,
-                pontos: config.points.derrota,
+            pontosPerdedores.push({
+                id: player.id,
+                username: player.username,
+                pontos: pontosAlterados,
+                quebrouCama,
                 total: playerData.points
             });
         }
@@ -169,34 +191,54 @@ module.exports = {
         // Cria o embed de resultado
         const embed = new EmbedBuilder()
             .setColor(config.colors.bedwars)
-            .setTitle('🏆 Resultado da Partida')
+            .setTitle(`🏆 Resultado da Partida #${matchIdShort}`)
             .setDescription(`**Time ${timeVencedor}** venceu a partida!`)
             .addFields(
                 {
-                    name: `✅ Time ${timeVencedor} - VITÓRIA (+${config.points.vitoria} pts)`,
-                    value: pontosGanhos.map(p => {
-                        const bonus = p.quebrouCama ? ` 🛏️ (+${config.points.quebrouCama} bônus)` : '';
-                        return `${p.user} → **+${p.pontos}** pts${bonus} (Total: ${p.total})`;
+                    name: `✅ Time ${timeVencedor} - VITÓRIA`,
+                    value: pontosVencedores.map(p => {
+                        const bonus = p.quebrouCama ? ` 🛏️` : '';
+                        const sinal = p.pontos >= 0 ? '+' : '';
+                        return `<@${p.id}>${bonus} → **${sinal}${p.pontos}** pts (Total: ${p.total})`;
                     }).join('\n'),
                     inline: false
                 },
                 {
-                    name: `❌ Time ${timeVencedor === 1 ? 2 : 1} - DERROTA (${config.points.derrota} pts)`,
-                    value: pontosPerdidos.map(p => 
-                        `${p.user} → **${p.pontos}** pts (Total: ${p.total})`
-                    ).join('\n'),
+                    name: `❌ Time ${timeVencedor === 1 ? 2 : 1} - DERROTA`,
+                    value: pontosPerdedores.map(p => {
+                        const bonus = p.quebrouCama ? ` 🛏️` : '';
+                        const sinal = p.pontos >= 0 ? '+' : '';
+                        return `<@${p.id}>${bonus} → **${sinal}${p.pontos}** pts (Total: ${p.total})`;
+                    }).join('\n'),
                     inline: false
-                },
-                {
-                    name: '🛏️ Quebrou a Cama',
-                    value: `${playerQuebrouCama}`,
-                    inline: true
                 }
-            )
-            .setFooter({ text: 'Ranked BedWars • Pontuações atualizadas!' })
+            );
+
+        // Adiciona info sobre quem quebrou camas
+        if (quebrouCamaPlayers.length > 0) {
+            embed.addFields({
+                name: '🛏️ Quebraram Camas (+15 pts cada)',
+                value: quebrouCamaPlayers.map(id => `<@${id}>`).join(', '),
+                inline: false
+            });
+        }
+
+        embed.addFields({
+            name: '📊 Sistema de Pontos',
+            value: `Vitória: **+${config.points.vitoria}** | Derrota: **${config.points.derrota}** | Quebrar Cama: **+${config.points.quebrouCama}**`,
+            inline: false
+        });
+
+        embed.setFooter({ text: `Registrado por ${interaction.user.username}` })
             .setTimestamp();
 
         await interaction.editReply({ embeds: [embed] });
+
+        // Remove a partida das ativas (opcional - mantém para histórico)
+        // activeMatches.delete(matchId);
+
+        console.log(`✅ Resultado registrado para partida #${matchIdShort}`);
+        console.log(`   Vencedor: Time ${timeVencedor}`);
+        console.log(`   Quebraram cama: ${quebrouCamaPlayers.length} jogadores`);
     }
 };
-
